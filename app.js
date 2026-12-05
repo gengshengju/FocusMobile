@@ -293,19 +293,36 @@ function resumeSession() {
   syncPip();
 }
 
+/**
+ * 与桌面版一致：结束当前记录并返回设置页，不响铃、不自动开始新计时。
+ * 暂停时记录已写过结束时间，completeSession 不会重复覆盖。
+ */
 function restartSession() {
   const t = state.timer;
   if (!t) return;
-  const minutes = Math.max(1, Math.round(t.totalMs / 60000));
-  const taskName = t.taskName;
-  const now = Date.now();
 
-  if (state.phase === 'running') completeRecord(t.sessionId, now);
-  // 暂停时上一次记录已写过结束时间，completeSession 不会重复覆盖
+  if (state.phase === 'running') completeRecord(t.sessionId, Date.now());
 
+  stopTicking();
   state.timer = null;
   state.phase = 'idle';
-  beginSession(minutes, taskName);
+  state.lastClock = '';
+  state.degraded = false;
+
+  // 把原任务名带回输入框，方便直接改名或改时长后重新开始
+  el.taskInput.value = t.taskName;
+  document.title = APP_TITLE;
+  releaseWakeLock();
+
+  if (pip.isPipActive()) {
+    pip.exitPip().catch(() => {});
+  }
+
+  store.clearSnapshot();
+  refreshCount();
+  refreshRecent();
+  render();
+  toast('本次专注已结束，可以设置新任务', 'success', 4200);
 }
 
 function finishSession(endMs) {

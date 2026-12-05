@@ -3,7 +3,7 @@
  * 修改任何前端文件后，把 CACHE 版本号 +1，用户下次打开即自动换新。
  */
 
-const CACHE = 'focus-v2';
+const CACHE = 'focus-v3';
 
 const ASSETS = [
   './',
