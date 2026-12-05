@@ -334,6 +334,12 @@ body {
   gap: 10px;
 }
 
+.pane-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .field {
   position: relative;
 }
@@ -490,12 +496,6 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
-.btn-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .btn-ghost {
   min-height: 42px;
   font-size: 13px;
@@ -510,13 +510,12 @@ body {
   background: var(--surface-2);
 }
 
-.btn-ghost.is-on {
+.btn-danger {
   color: #fff;
-  border-color: transparent;
-  background: linear-gradient(180deg, var(--action-2), var(--action));
+  background: linear-gradient(180deg, #ff6a5e, var(--red));
   box-shadow:
-    0 10px 22px -12px var(--action-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    0 12px 26px -14px rgba(255, 69, 58, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn-icon {
@@ -560,6 +559,11 @@ body {
 
 .tool:active {
   transform: scale(0.96);
+}
+
+.tool-danger:hover {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 .tool-icon {
@@ -670,6 +674,80 @@ body {
   background: var(--surface);
 }
 
+/* ---------------- 二次确认弹窗 ---------------- */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 6, 10, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.22s var(--ease);
+}
+
+.modal-card {
+  position: relative;
+  width: min(100%, 322px);
+  padding: 20px 18px 16px;
+  border-radius: 22px;
+  background: rgba(24, 30, 39, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 30px 70px -30px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition: opacity 0.24s var(--ease), transform 0.3s var(--ease);
+}
+
+.modal.is-open .modal-mask {
+  opacity: 1;
+}
+
+.modal.is-open .modal-card {
+  opacity: 1;
+  transform: none;
+}
+
+.modal-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.modal-desc {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.modal-actions .btn {
+  min-height: 42px;
+  font-size: 13.5px;
+}
+
 /* ---------------- 浅色主题 ---------------- */
 
 @media (prefers-color-scheme: light) {
@@ -712,6 +790,12 @@ body {
 
   .footnote {
     color: rgba(15, 23, 42, 0.32);
+  }
+
+  .modal-card {
+    background: rgba(255, 255, 255, 0.98);
+    border-color: rgba(15, 23, 42, 0.08);
+    box-shadow: 0 30px 70px -32px rgba(15, 23, 42, 0.45);
   }
 
   .chip.is-on {

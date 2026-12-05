@@ -3,7 +3,7 @@
  * 修改任何前端文件后，把 CACHE 版本号 +1，用户下次打开即自动换新。
  */
 
-const CACHE = 'focus-v4';
+const CACHE = 'focus-v6';
 
 const ASSETS = [
   './',
@@ -11,7 +11,6 @@ const ASSETS = [
   './styles.css',
   './app.js',
   './data.js',
-  './pip.js',
   './sound.js',
   './manifest.webmanifest',
   './icons/icon-180.png',

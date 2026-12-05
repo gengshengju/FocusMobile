@@ -6,7 +6,6 @@
  */
 
 import * as store from './data.js';
-import * as pip from './pip.js';
 import * as sound from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,12 +28,15 @@ const el = {
   customMinutes: $('customMinutes'),
   startBtn: $('startBtn'),
   toggleBtn: $('toggleBtn'),
-  pipBtn: $('pipBtn'),
-  pipBtnText: $('pipBtnText'),
   restartBtn: $('restartBtn'),
   importBtn: $('importBtn'),
   importInput: $('importInput'),
   exportBtn: $('exportBtn'),
+  clearBtn: $('clearBtn'),
+  clearModal: $('clearModal'),
+  clearMask: $('clearMask'),
+  clearCancel: $('clearCancel'),
+  clearConfirm: $('clearConfirm'),
   countText: $('countText'),
   toasts: $('toasts'),
 };
@@ -49,8 +51,6 @@ const state = {
   minutes: DEFAULT_MINUTES,
   tickHandle: null,
   lastClock: '',
-  wakeLock: null,
-  degraded: false,
   hiddenAt: 0,
 };
 
@@ -146,10 +146,6 @@ function renderIdle() {
   el.clockSub.textContent = '准备开始';
   setRing(0);
   setPane('setup');
-  if (state.degraded) {
-    state.degraded = false;
-    document.title = APP_TITLE;
-  }
 }
 
 function renderRunning() {
@@ -247,9 +243,7 @@ function beginSession(minutes, taskName) {
   refreshCount();
   refreshRecent();
   startTicking();
-  requestWakeLock();
   render();
-  syncPip();
 }
 
 function pauseSession() {
@@ -269,7 +263,6 @@ function pauseSession() {
   saveSnapshot();
   render();
   refreshCount();
-  syncPip();
 }
 
 function resumeSession() {
@@ -298,9 +291,7 @@ function resumeSession() {
   saveSnapshot();
   refreshCount();
   startTicking();
-  requestWakeLock();
   render();
-  syncPip();
 }
 
 /**
@@ -317,16 +308,9 @@ function restartSession() {
   state.timer = null;
   state.phase = 'idle';
   state.lastClock = '';
-  state.degraded = false;
 
   // 把原任务名带回输入框，方便直接改名或改时长后重新开始
   el.taskInput.value = t.taskName;
-  document.title = APP_TITLE;
-  releaseWakeLock();
-
-  if (pip.isPipActive()) {
-    pip.exitPip().catch(() => {});
-  }
 
   store.clearSnapshot();
   refreshCount();
@@ -352,21 +336,6 @@ function finishSession(endMs) {
 
   sound.playChime(3, 900);
   toast('专注完成，已记录结束时间', 'success', 5000);
-
-  if (pip.isPipActive()) {
-    pip.updatePip({
-      taskName: t.taskName,
-      remainingSeconds: 0,
-      totalSeconds: t.totalMs / 1000,
-      state: 'done',
-    });
-    window.setTimeout(() => {
-      pip.exitPip().catch(() => {});
-    }, 8000);
-  }
-
-  releaseWakeLock();
-  document.title = APP_TITLE;
 }
 
 /* ---------------- 心跳 ---------------- */
@@ -395,123 +364,6 @@ function tick() {
   }
 
   paintClock(remaining);
-  if (pip.isPipActive()) syncPip();
-  if (state.degraded) updateTitle(remaining);
-}
-
-/* ---------------- 屏幕常亮 ---------------- */
-
-async function requestWakeLock() {
-  try {
-    if (!('wakeLock' in navigator) || !navigator.wakeLock) return;
-    if (state.wakeLock && !state.wakeLock.released) return;
-    state.wakeLock = await navigator.wakeLock.request('screen');
-    state.wakeLock.addEventListener('release', () => {
-      state.wakeLock = null;
-    });
-  } catch {
-    state.wakeLock = null;
-  }
-}
-
-function releaseWakeLock() {
-  try {
-    state.wakeLock?.release?.();
-  } catch {
-    /* 忽略 */
-  }
-  state.wakeLock = null;
-}
-
-/* ---------------- 悬浮窗 ---------------- */
-
-function pipView() {
-  const t = state.timer;
-  if (!t) {
-    return { taskName: '', remainingSeconds: 0, totalSeconds: 0, state: 'idle' };
-  }
-  if (state.phase === 'paused') {
-    return {
-      taskName: t.taskName,
-      remainingSeconds: Math.ceil((t.remainingMs || 0) / 1000),
-      totalSeconds: Math.round(t.totalMs / 1000),
-      state: 'paused',
-    };
-  }
-  return {
-    taskName: t.taskName,
-    remainingSeconds: Math.max(0, Math.ceil((t.targetEnd - Date.now()) / 1000)),
-    totalSeconds: Math.round(t.totalMs / 1000),
-    state: 'running',
-  };
-}
-
-function syncPip() {
-  try {
-    if (pip.isPipActive()) pip.updatePip(pipView());
-  } catch (err) {
-    console.warn('[app] 同步悬浮窗失败', err && err.name);
-  }
-}
-
-function renderPipBtn() {
-  const pipOn = pip.isPipActive();
-  // 不支持画中画时用「常亮中」标记降级状态，避免用户以为按钮没生效而反复点击
-  const fallbackOn = !pipOn && state.degraded && state.phase !== 'idle';
-  el.pipBtn.classList.toggle('is-on', pipOn || fallbackOn);
-  el.pipBtn.setAttribute('aria-pressed', String(pipOn || fallbackOn));
-  el.pipBtnText.textContent = pipOn ? '关闭悬浮窗' : fallbackOn ? '常亮中' : '悬浮窗';
-}
-
-function updateTitle(remainingMs) {
-  if (typeof remainingMs === 'number' && Number.isFinite(remainingMs)) {
-    document.title = `${fmtClock(remainingMs)} · 专注`;
-  } else {
-    document.title = APP_TITLE;
-  }
-}
-
-async function togglePip() {
-  if (pip.isPipActive()) {
-    await pip.exitPip();
-    state.degraded = false;
-    document.title = APP_TITLE;
-    renderPipBtn();
-    toast('悬浮窗已关闭');
-    return;
-  }
-
-  // 设备本身没有画中画能力，已经处于常亮兜底状态，重复点击不再走一遍失败流程
-  if (state.degraded && !pip.supportsPip()) {
-    const hasHint = Array.from(el.toasts.querySelectorAll('.toast-msg')).some((node) =>
-      node.textContent.includes('不支持悬浮窗')
-    );
-    if (!hasHint) toast('已保持屏幕常亮，本次专注不会熄屏', 'info', 3000);
-    return;
-  }
-
-  const ok = await pip.enterPip(pipView());
-  renderPipBtn();
-
-  if (ok) {
-    state.degraded = false;
-    renderPipBtn();
-    toast(
-      pip.getPipMode() === 'document'
-        ? '悬浮窗已开启，可拖到屏幕角落'
-        : '悬浮窗已开启，切到后台也会显示',
-      'success',
-      4200
-    );
-    return;
-  }
-
-  // 降级：iPhone Safari 等不支持画中画的设备
-  state.degraded = true;
-  await requestWakeLock();
-  renderPipBtn();
-  if (state.phase === 'running') updateTitle(Math.max(0, state.timer.targetEnd - Date.now()));
-  toast('当前设备不支持悬浮窗，已保持屏幕常亮；切回前台会提示剩余时间', 'warn', 6000);
 }
 
 /* ---------------- iOS 快捷指令联动 ---------------- */
@@ -597,6 +449,45 @@ async function importFile(file) {
   } finally {
     el.importInput.value = '';
   }
+}
+
+/* ---------------- 清空本机数据 ---------------- */
+
+/** 打开二次确认弹窗 */
+function openClearConfirm() {
+  el.clearModal.classList.remove('is-open');
+  el.clearModal.hidden = false;
+  // 强制一次回流，保证从 0 透明度过渡到 1
+  void el.clearModal.offsetWidth;
+  el.clearModal.classList.add('is-open');
+  el.clearModal.querySelector('.modal-card')?.focus();
+}
+
+function closeClearConfirm() {
+  if (el.clearModal.hidden) return;
+  el.clearModal.classList.remove('is-open');
+  window.setTimeout(() => {
+    el.clearModal.hidden = true;
+  }, 240);
+}
+
+/**
+ * 确认后清空全部本地存储并强制刷新。
+ * 先把状态复位再清：pagehide 时的 saveSnapshot() 不会把计时快照又写回去。
+ */
+function clearAllData() {
+  state.timer = null;
+  state.phase = 'idle';
+  stopTicking();
+
+  try {
+    localStorage.clear();
+    sessionStorage.clear();
+  } catch (err) {
+    console.warn('[app] 清空本地存储失败', err && err.name);
+  }
+
+  window.location.reload();
 }
 
 /* ---------------- 交互绑定 ---------------- */
@@ -698,13 +589,6 @@ function wireEvents() {
     restartSession();
   });
 
-  el.pipBtn.addEventListener('click', () => {
-    togglePip().catch((err) => {
-      console.warn('[app] 悬浮窗操作失败', err && err.name);
-      toast('悬浮窗操作失败，计时不受影响', 'warn');
-    });
-  });
-
   el.importBtn.addEventListener('click', () => el.importInput.click());
   el.importInput.addEventListener('change', () => {
     const file = el.importInput.files && el.importInput.files[0];
@@ -712,6 +596,16 @@ function wireEvents() {
   });
 
   el.exportBtn.addEventListener('click', exportSessions);
+
+  // 清空数据：二次确认后清空存储并刷新
+  el.clearBtn.addEventListener('click', openClearConfirm);
+  el.clearCancel.addEventListener('click', closeClearConfirm);
+  el.clearMask.addEventListener('click', closeClearConfirm);
+  el.clearConfirm.addEventListener('click', clearAllData);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeClearConfirm();
+  });
 
   // 首次触摸解锁音频（iOS）
   document.addEventListener('pointerdown', () => sound.unlockAudio(), { once: true, passive: true });
@@ -721,7 +615,6 @@ function wireEvents() {
     if (document.hidden) {
       state.hiddenAt = Date.now();
       saveSnapshot();
-      if (state.phase === 'running') syncPip();
       return;
     }
 
@@ -730,21 +623,15 @@ function wireEvents() {
 
     if (state.phase !== 'running' || !state.timer) return;
 
-    requestWakeLock();
     tick();
 
-    if (state.phase === 'running' && !pip.isPipActive() && away > 8000) {
+    if (state.phase === 'running' && away > 8000) {
       toast(`欢迎回来，还剩 ${fmtClock(state.timer.targetEnd - Date.now())}`, 'info', 4000);
     }
   });
 
   window.addEventListener('pagehide', () => {
     saveSnapshot();
-  });
-
-  pip.onPipChange(({ active }) => {
-    renderPipBtn();
-    if (!active && !state.degraded) document.title = APP_TITLE;
   });
 }
 
@@ -783,7 +670,6 @@ function restore() {
 
     state.phase = 'running';
     startTicking();
-    requestWakeLock();
     return;
   }
 
@@ -808,7 +694,6 @@ function boot() {
   refreshRecent();
   restore();
   render();
-  renderPipBtn();
 
   wireEvents();
   registerServiceWorker();
