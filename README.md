@@ -123,7 +123,7 @@ PWA 的 Service Worker 与「添加到主屏幕」都要求 **HTTPS**。任选�
 ## 开发与更新
 
 - 没有构建步骤，改完文件直接刷新即可
-- **改了任何前端文件，请把 `sw.js` 里的 `const CACHE = 'focus-v3'` 版本号 +1**，否则浏览器会用旧缓存
+- **改了任何前端文件，请把 `sw.js` 里的 `const CACHE = 'focus-v4'` 版本号 +1**，否则浏览器会用旧缓存
 - 调试时可在 DevTools → Application 里 Unregister Service Worker 并清空 Cache Storage
 - 图标由脚本化的 `System.Drawing` 绘制生成，替换图标直接覆盖 `icons/` 下三个尺寸即可
 

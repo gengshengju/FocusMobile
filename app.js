@@ -75,6 +75,16 @@ function setPane(name) {
 }
 
 function toast(message, level = 'info', timeout = 4200) {
+  // 同文案的旧提示直接撤掉，避免连点按钮时堆出两条一模一样的 Toast
+  for (const old of el.toasts.querySelectorAll('.toast')) {
+    const oldMsg = old.querySelector('.toast-msg');
+    if (oldMsg && oldMsg.textContent === message) old.remove();
+  }
+  // 同时最多保留 2 条，超出的从最早的开始清
+  while (el.toasts.children.length >= 2) {
+    el.toasts.firstElementChild.remove();
+  }
+
   const node = document.createElement('div');
   node.className = `toast toast-${level}`;
 
@@ -445,10 +455,12 @@ function syncPip() {
 }
 
 function renderPipBtn() {
-  const on = pip.isPipActive();
-  el.pipBtn.classList.toggle('is-on', on);
-  el.pipBtn.setAttribute('aria-pressed', String(on));
-  el.pipBtnText.textContent = on ? '关闭悬浮窗' : '悬浮窗';
+  const pipOn = pip.isPipActive();
+  // 不支持画中画时用「常亮中」标记降级状态，避免用户以为按钮没生效而反复点击
+  const fallbackOn = !pipOn && state.degraded && state.phase !== 'idle';
+  el.pipBtn.classList.toggle('is-on', pipOn || fallbackOn);
+  el.pipBtn.setAttribute('aria-pressed', String(pipOn || fallbackOn));
+  el.pipBtnText.textContent = pipOn ? '关闭悬浮窗' : fallbackOn ? '常亮中' : '悬浮窗';
 }
 
 function updateTitle(remainingMs) {
@@ -469,11 +481,21 @@ async function togglePip() {
     return;
   }
 
+  // 设备本身没有画中画能力，已经处于常亮兜底状态，重复点击不再走一遍失败流程
+  if (state.degraded && !pip.supportsPip()) {
+    const hasHint = Array.from(el.toasts.querySelectorAll('.toast-msg')).some((node) =>
+      node.textContent.includes('不支持悬浮窗')
+    );
+    if (!hasHint) toast('已保持屏幕常亮，本次专注不会熄屏', 'info', 3000);
+    return;
+  }
+
   const ok = await pip.enterPip(pipView());
   renderPipBtn();
 
   if (ok) {
     state.degraded = false;
+    renderPipBtn();
     toast(
       pip.getPipMode() === 'document'
         ? '悬浮窗已开启，可拖到屏幕角落'
@@ -487,8 +509,56 @@ async function togglePip() {
   // 降级：iPhone Safari 等不支持画中画的设备
   state.degraded = true;
   await requestWakeLock();
+  renderPipBtn();
   if (state.phase === 'running') updateTitle(Math.max(0, state.timer.targetEnd - Date.now()));
   toast('当前设备不支持悬浮窗，已保持屏幕常亮；切回前台会提示剩余时间', 'warn', 6000);
+}
+
+/* ---------------- iOS 快捷指令联动 ---------------- */
+
+// 必须和 iPhone「快捷指令」App 里那条的名称完全一致
+const SHORTCUT_NAME = '启动计时';
+
+/** 是否 iOS / iPadOS（iPadOS 13+ 的 UA 伪装成 Mac，要靠触屏数区分） */
+function isIosDevice() {
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+}
+
+/**
+ * 拼出唤起快捷指令的 URL。
+ * input 只传时长的纯数字（不带任务名），快捷指令里直接当「分钟数」用。
+ */
+function buildShortcutUrl(minutes) {
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=${minutes}`;
+}
+
+/**
+ * 把时长交给系统「快捷指令」，由系统计时器负责后台准时响铃。
+ * 必须在 beginSession() 之后调用——那时记录与快照已经同步写进 localStorage。
+ * 任何失败都只降级，不影响网页内的计时。
+ */
+function launchSystemShortcut(minutes) {
+  if (!isIosDevice()) return false;
+
+  try {
+    const url = buildShortcutUrl(minutes);
+    console.log('[app] 唤起快捷指令', SHORTCUT_NAME);
+    window.location.href = url;
+  } catch (err) {
+    console.warn('[app] 唤起快捷指令失败', err && err.name);
+    return false;
+  }
+
+  // 兜底：1.8 秒后页面还可见，说明没跳出去（多半是没装这条快捷指令）
+  window.setTimeout(() => {
+    if (document.visibilityState === 'visible') {
+      toast(`没找到「${SHORTCUT_NAME}」快捷指令，继续在网页内计时`, 'warn', 5200);
+    }
+  }, 1800);
+
+  return true;
 }
 
 /* ---------------- 导入 / 导出 ---------------- */
@@ -608,7 +678,14 @@ function wireEvents() {
     }
     sound.unlockAudio();
     store.saveMinutes(state.minutes);
-    beginSession(state.minutes, el.taskInput.value);
+
+    const taskName = (el.taskInput.value || '').trim() || '专注';
+
+    // 1) 先把记录、快照同步写进 localStorage，跳转不会丢数据
+    beginSession(state.minutes, taskName);
+
+    // 2) iOS 上再交给系统快捷指令计时（桌面端会自动跳过，继续网页内计时）
+    launchSystemShortcut(state.minutes);
   });
 
   el.toggleBtn.addEventListener('click', () => {
