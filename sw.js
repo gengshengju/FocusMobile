@@ -1,9 +1,13 @@
 /* FocusMobile Service Worker
- * 策略：预缓存全部静态资源 + cache-first；导航请求回退 index.html。
- * 修改任何前端文件后，把 CACHE 版本号 +1，用户下次打开即自动换新。
+ * 策略：
+ *  - install：预缓存全部静态资源，装完立刻 skipWaiting()，不等旧页面关闭
+ *  - activate：删掉所有非当前版本（focus-v1 / v2 …）的旧缓存，再 clients.claim() 接管页面
+ *  - fetch：cache-first（离线优先），miss 时回源并补缓存
+ *
+ * 修改任何前端文件后，务必把 CACHE 版本号 +1，否则 iOS Safari 会一直吃旧缓存。
  */
 
-const CACHE = 'focus-v6';
+const CACHE = 'focus-v9';
 
 const ASSETS = [
   './',
@@ -28,6 +32,7 @@ self.addEventListener('install', (event) => {
           cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)
         )
       );
+      // 新 SW 立刻进入 activating，不再等待旧页面全部关闭
       await self.skipWaiting();
     })()
   );
@@ -36,8 +41,10 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      // 淘汰所有旧版本缓存（focus-v1、focus-v2 …）
       const keys = await caches.keys();
       await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      // 立刻接管已打开的页面；app.js 监听 controllerchange 后会自动刷新
       await self.clients.claim();
     })()
   );

@@ -106,14 +106,16 @@
         </div>
 
         <div class="pane pane-run" id="runPane">
-          <button class="btn btn-primary" id="toggleBtn" type="button">暂停</button>
-          <button class="btn btn-ghost" id="restartBtn" type="button" title="结束本次，返回设置页">
-            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 12a8 8 0 1 1-2.6-5.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-              <path d="M20 4.6V9h-4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>重新开始</span>
-          </button>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="toggleBtn" type="button">暂停</button>
+            <button class="btn btn-ghost" id="restartBtn" type="button" title="结束本次，返回设置页">
+              <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 12a8 8 0 1 1-2.6-5.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                <path d="M20 4.6V9h-4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>重新开始</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -150,7 +152,10 @@
       </footer>
     </main>
 
-    <p class="footnote">记录保存在本机浏览器；锁屏后是否提醒取决于系统。</p>
+    <div class="footnote-block">
+      <p class="footnote">记录保存在本机浏览器；锁屏后是否提醒取决于系统。</p>
+      <button class="link-btn" id="updateBtn" type="button">检查更新</button>
+    </div>
   </div>
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>

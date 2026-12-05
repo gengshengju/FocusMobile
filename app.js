@@ -37,6 +37,7 @@ const el = {
   clearMask: $('clearMask'),
   clearCancel: $('clearCancel'),
   clearConfirm: $('clearConfirm'),
+  updateBtn: $('updateBtn'),
   countText: $('countText'),
   toasts: $('toasts'),
 };
@@ -607,6 +608,14 @@ function wireEvents() {
     if (event.key === 'Escape') closeClearConfirm();
   });
 
+  // 检查更新：注销 SW + 清空缓存后强制刷新
+  el.updateBtn.addEventListener('click', () => {
+    forceUpdate().catch((err) => {
+      console.warn('[app] 检查更新失败', err && err.name);
+      window.location.reload();
+    });
+  });
+
   // 首次触摸解锁音频（iOS）
   document.addEventListener('pointerdown', () => sound.unlockAudio(), { once: true, passive: true });
 
@@ -677,12 +686,85 @@ function restore() {
   store.clearSnapshot();
 }
 
+/* ---------------- Service Worker 更新 ---------------- */
+
+// 防止 controllerchange 连续触发多次刷新
+let swRefreshing = false;
+
+/**
+ * 新 SW 通过 clients.claim() 接管页面时自动刷新一次，保证拿到新资源。
+ * 首次安装也会触发 controllerchange，那时页面本来就是最新的，不刷新。
+ */
+function watchServiceWorkerChange() {
+  if (!('serviceWorker' in navigator)) return;
+
+  // 页面刚被旧 SW 控制时已为 true；首次安装后 claim 的第一次接管不算更新
+  let sawController = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swRefreshing) return;
+    if (!sawController) {
+      sawController = true;
+      return;
+    }
+    swRefreshing = true;
+    toast('已更新到最新版本，正在刷新…', 'info', 1800);
+    window.setTimeout(() => window.location.reload(), 500);
+  });
+}
+
+/**
+ * 备用方案（「检查更新」文字链接）：
+ * 注销全部 SW → 清空所有 Cache Storage → 强制刷新。
+ * iOS Safari 上比手动去设置里清网站数据省事。
+ */
+async function forceUpdate() {
+  toast('正在清理缓存并重新加载…', 'info', 2600);
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(
+        regs.map((reg) => reg.unregister().catch(() => false))
+      );
+    }
+  } catch (err) {
+    console.warn('[app] 注销 Service Worker 失败', err && err.name);
+  }
+
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key).catch(() => false)));
+    }
+  } catch (err) {
+    console.warn('[app] 清空缓存失败', err && err.name);
+  }
+
+  window.location.reload();
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
+
+  watchServiceWorkerChange();
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('[app] Service Worker 注册失败', err && err.name);
-    });
+    navigator.serviceWorker
+      // sw.js 自身也不走 HTTP 缓存，iOS 上更容易发现新版本
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        const check = () => reg.update().catch(() => {});
+        check();
+        // iOS Safari 不会主动轮询更新：回到前台或每 30 分钟查一次
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) check();
+        });
+        window.setInterval(check, 30 * 60 * 1000);
+      })
+      .catch((err) => {
+        console.warn('[app] Service Worker 注册失败', err && err.name);
+      });
   });
 }
 

@@ -74,6 +74,7 @@ PWA 的 Service Worker 与「添加到主屏幕」都要求 **HTTPS**。任选�
 - 桌面 → 手机：桌面版导出 JSON，手机底部「导入」选择文件
 - 导入按「任务名 + 开始时间（秒级）」去重；旧版 ISO 8601 时间（含 `T`、`Z`、毫秒、时区偏移）可正常解析，无法解析的行会被跳过并计入「无效」
 - 卡片底部「清空数据」：二次确认后执行 `localStorage.clear()` + `sessionStorage.clear()`，然后 `window.location.reload()` 强制刷新（此操作不可恢复，建议先导出备份）
+- 页面底部「检查更新」：注销全部 Service Worker → 清空所有 Cache Storage → 强制刷新，等价于手动清 Safari 网站数据
 
 ## 计时规则
 
@@ -101,12 +102,21 @@ PWA 的 Service Worker 与「添加到主屏幕」都要求 **HTTPS**。任选�
 ## 开发与更新
 
 - 没有构建步骤，改完文件直接刷新即可
-- **改了任何前端文件，请把 `sw.js` 里的 `const CACHE = 'focus-v6'` 版本号 +1**，否则浏览器会用旧缓存
+- **改了任何前端文件，请把 `sw.js` 里的 `const CACHE = 'focus-v9'` 版本号 +1**，否则浏览器会用旧缓存
 - 调试时可在 DevTools → Application 里 Unregister Service Worker 并清空 Cache Storage
 - 图标由脚本化的 `System.Drawing` 绘制生成，替换图标直接覆盖 `icons/` 下三个尺寸即可
+
+### 更新机制（针对 iOS Safari 卡旧页面）
+
+1. `sw.js` 的 `install` 里 `self.skipWaiting()`：新 SW 装完立即激活，不等旧页面关闭
+2. `activate` 里先删掉所有非当前版本的缓存，再 `self.clients.claim()` 立刻接管页面
+3. `app.js` 监听 `navigator.serviceWorker` 的 `controllerchange`，检测到新 SW 接管就提示并自动刷新一次（首次安装不刷新）
+4. 注册时 `updateViaCache: 'none'`，并在页面回到前台、以及每 30 分钟主动 `registration.update()`，弥补 iOS 不主动轮询的缺陷
+5. 兜底入口：页面底部「检查更新」= 注销全部 SW + 清空所有 Cache Storage + 强制刷新
 
 ## 已验证
 
 - 390×844 视口全流程：开始 / 暂停 / 继续 / 重新开始 / 自然结束 / 刷新恢复 / 导入 / 导出
 - 导出 JSON 字段与 `2026-12-05 14:15:24` 时间格式符合桌面契约，旧 ISO 时间可导入
 - Service Worker 激活并缓存 10 个资源，断网刷新仍可打开
+- 版本升级后新 SW 直接接管，旧缓存被清空；「检查更新」可注销 SW 并清空缓存

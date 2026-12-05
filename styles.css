@@ -496,6 +496,18 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
+/* 并排按钮：等宽均分（用 grid 保证两列严格同宽） */
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn-row > .btn {
+  width: auto;
+  min-width: 0;
+}
+
 .btn-ghost {
   min-height: 42px;
   font-size: 13px;
@@ -580,6 +592,13 @@ body {
   white-space: nowrap;
 }
 
+.footnote-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
 .footnote {
   margin: 0;
   max-width: min(92vw, 360px);
@@ -587,6 +606,31 @@ body {
   line-height: 1.5;
   text-align: center;
   color: rgba(255, 255, 255, 0.24);
+}
+
+/* 「检查更新」极简文字链接 */
+.link-btn {
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.32);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+.link-btn:hover {
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.link-btn:active {
+  transform: scale(0.96);
 }
 
 /* ---------------- Toast ---------------- */
@@ -790,6 +834,10 @@ body {
 
   .footnote {
     color: rgba(15, 23, 42, 0.32);
+  }
+
+  .link-btn {
+    color: rgba(15, 23, 42, 0.4);
   }
 
   .modal-card {
